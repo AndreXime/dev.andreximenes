@@ -12,6 +12,8 @@ export interface ToolShellProps {
 	storage?: ToolStorageEntry;
 	actions?: ReactNode;
 	mainClassName?: string;
+	/** `wide` remove o max-width da área principal (útil em UIs imersivas). */
+	layout?: "page" | "wide";
 	children: ReactNode;
 }
 
@@ -26,12 +28,26 @@ function HeaderActions({ storage, actions }: { storage?: ToolStorageEntry; actio
 	);
 }
 
-export function ToolShell({ title, description, icon, storage, actions, mainClassName, children }: ToolShellProps) {
+export function ToolShell({
+	title,
+	description,
+	icon,
+	storage,
+	actions,
+	mainClassName,
+	layout = "page",
+	children,
+}: ToolShellProps) {
 	useEffect(() => {
 		bootJsonPersistentAtoms();
 	}, []);
 
 	useImportStateFromUrl(storage);
+
+	const sectionBase =
+		layout === "wide"
+			? "flex min-h-0 w-full flex-1 flex-col gap-md overflow-hidden px-[var(--page-gutter)] pb-lg pt-md"
+			: "container-page flex min-h-0 flex-1 flex-col gap-md overflow-y-auto pb-3xl pt-md";
 
 	return (
 		<div className="relative flex h-full min-h-0 w-full flex-1 flex-col">
@@ -47,13 +63,7 @@ export function ToolShell({ title, description, icon, storage, actions, mainClas
 					<HeaderActions {...(storage ? { storage } : {})} {...(actions ? { actions } : {})} />
 				</div>
 			</header>
-			<section
-				aria-label={title}
-				className={[
-					"container-page flex min-h-0 flex-1 flex-col gap-md overflow-y-auto pb-3xl pt-md",
-					mainClassName ?? "",
-				].join(" ")}
-			>
+			<section aria-label={title} className={[sectionBase, mainClassName ?? ""].join(" ")}>
 				{children}
 			</section>
 		</div>

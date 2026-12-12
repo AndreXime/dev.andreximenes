@@ -83,7 +83,8 @@ function collectToolState(storage: ToolStorageEntry): LinkedToolState {
 		}
 	}
 
-	return { v: 1, tool: storage.toolId, data };
+	const prepared = storage.prepareExport ? storage.prepareExport(data) : data;
+	return { v: 1, tool: storage.toolId, data: prepared };
 }
 
 function applyToolState(state: LinkedToolState, storage: ToolStorageEntry): void {

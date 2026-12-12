@@ -1,21 +1,16 @@
 import { createJsonPersistentAtom } from "@/lib/toolStorage/persistentAtom";
 import type { ToolStorageEntry } from "@/lib/toolStorage/types";
 import {
-	addPending,
 	adjustProductQuantity,
-	completePurchase,
-	completeTask,
 	emptyState,
 	isDateKey,
+	isImageDataUrl,
 	type PantryState,
-	type Pending,
-	type PendingKind,
 	type Product,
-	removePending,
 	removeProduct,
-	syncPurchasePendings,
 	upsertProduct,
 } from "./domain";
+import { stripProductImages } from "./imageCompress";
 
 const STORAGE_KEY = "pantry:state_v1";
 
@@ -31,6 +26,7 @@ function normalizeProduct(raw: unknown): Product | null {
 	const expiresOn = typeof o.expiresOn === "string" && isDateKey(o.expiresOn) ? o.expiresOn : null;
 	const createdAt = typeof o.createdAt === "string" ? o.createdAt : new Date().toISOString();
 	const updatedAt = typeof o.updatedAt === "string" ? o.updatedAt : createdAt;
+	const imageRaw = typeof o.imageDataUrl === "string" ? o.imageDataUrl : null;
 	return {
 		id: o.id,
 		name: o.name.trim(),
@@ -40,34 +36,9 @@ function normalizeProduct(raw: unknown): Product | null {
 		essential: o.essential === true,
 		expiresOn,
 		notes: typeof o.notes === "string" ? o.notes : "",
+		imageDataUrl: imageRaw !== null && isImageDataUrl(imageRaw) ? imageRaw : null,
 		createdAt,
 		updatedAt,
-	};
-}
-
-function isPendingKind(v: unknown): v is PendingKind {
-	return v === "purchase" || v === "task";
-}
-
-function normalizePending(raw: unknown): Pending | null {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-	const o = raw as Record<string, unknown>;
-	if (typeof o.id !== "string" || o.id === "") return null;
-	if (!isPendingKind(o.kind)) return null;
-	if (typeof o.title !== "string" || o.title.trim() === "") return null;
-	const createdAt = typeof o.createdAt === "string" ? o.createdAt : new Date().toISOString();
-	const updatedAt = typeof o.updatedAt === "string" ? o.updatedAt : createdAt;
-	const completedAt = typeof o.completedAt === "string" ? o.completedAt : null;
-	return {
-		id: o.id,
-		kind: o.kind,
-		title: o.title.trim(),
-		done: o.done === true,
-		productId: typeof o.productId === "string" && o.productId !== "" ? o.productId : null,
-		auto: o.auto === true,
-		createdAt,
-		updatedAt,
-		completedAt: o.done === true ? (completedAt ?? updatedAt) : null,
 	};
 }
 
@@ -77,10 +48,7 @@ function normalizeState(raw: unknown): PantryState {
 	const products = Array.isArray(o.products)
 		? o.products.map(normalizeProduct).filter((p): p is Product => p !== null)
 		: [];
-	const pendings = Array.isArray(o.pendings)
-		? o.pendings.map(normalizePending).filter((p): p is Pending => p !== null)
-		: [];
-	return { products, pendings };
+	return { products };
 }
 
 export const pantry$ = createJsonPersistentAtom<PantryState>({
@@ -93,11 +61,15 @@ export const pantryStorage: ToolStorageEntry = {
 	toolId: "pantry",
 	keys: [STORAGE_KEY],
 	atoms: { [STORAGE_KEY]: pantry$ },
+	prepareExport: (data) => {
+		const raw = data[STORAGE_KEY];
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...data };
+		return {
+			...data,
+			[STORAGE_KEY]: stripProductImages(raw as PantryState),
+		};
+	},
 };
-
-export function syncNow(): void {
-	pantry$.set(syncPurchasePendings(pantry$.get()));
-}
 
 export interface ProductInput {
 	readonly id?: string;
@@ -108,6 +80,7 @@ export interface ProductInput {
 	readonly essential: boolean;
 	readonly expiresOn: string | null;
 	readonly notes: string;
+	readonly imageDataUrl: string | null;
 }
 
 export function saveProduct(input: ProductInput): string {
@@ -124,29 +97,4 @@ export function deleteProduct(productId: string): void {
 export function bumpQuantity(productId: string, delta: number): void {
 	const next = adjustProductQuantity(pantry$.get(), productId, delta);
 	if (next) pantry$.set(next);
-}
-
-export function createPending(kind: PendingKind, title: string, productId: string | null = null): boolean {
-	const next = addPending(pantry$.get(), { kind, title, productId });
-	if (!next) return false;
-	pantry$.set(next);
-	return true;
-}
-
-export function deletePending(pendingId: string): void {
-	pantry$.set(removePending(pantry$.get(), pendingId));
-}
-
-export function finishPurchase(pendingId: string, boughtQty: number): boolean {
-	const next = completePurchase(pantry$.get(), pendingId, boughtQty);
-	if (!next) return false;
-	pantry$.set(next);
-	return true;
-}
-
-export function finishTask(pendingId: string): boolean {
-	const next = completeTask(pantry$.get(), pendingId);
-	if (!next) return false;
-	pantry$.set(next);
-	return true;
 }

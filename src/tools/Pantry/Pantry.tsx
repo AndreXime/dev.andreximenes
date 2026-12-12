@@ -7,7 +7,7 @@ export default function Pantry() {
 	return (
 		<ToolShell
 			title="Despensa"
-			description="Estoque da casa com validade, tarefas e lista de compras que se atualiza sozinha."
+			description="Estoque da casa com validade e filtro de o que está acabando."
 			icon={<Package className="size-6" strokeWidth={2} />}
 			storage={pantryStorage}
 		>
